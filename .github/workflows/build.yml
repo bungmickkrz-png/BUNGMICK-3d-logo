@@ -1,1 +1,31 @@
+name: Build Logo3D
 
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: resolume/ffgl
+          path: ffgl
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        shell: pwsh
+        run: |
+          Copy-Item AddSubtract.cpp ffgl/source/plugins/AddSubtract/AddSubtract.cpp -Force
+          msbuild ffgl/build/windows/AddSubtract.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 "/p:SolutionDir=$PWD\ffgl\build\windows\\"
+          $dll = Get-ChildItem ffgl -Recurse -Filter AddSubtract.dll | Select-Object -First 1
+          Copy-Item $dll.FullName Logo3D.dll
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Logo3D
+          path: Logo3D.dll
