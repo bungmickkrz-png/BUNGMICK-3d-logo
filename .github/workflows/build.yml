@@ -21,7 +21,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item AddSubtract.cpp ffgl/source/plugins/AddSubtract/AddSubtract.cpp -Force
-          msbuild ffgl/build/windows/AddSubtract.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 "/p:SolutionDir=$PWD\ffgl\build\windows\\"
+          msbuild ffgl/build/windows/AddSubtract.vcxproj /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0 "/p:SolutionDir=$PWD\ffgl\build\windows\\"
           $dll = Get-ChildItem ffgl -Recurse -Filter AddSubtract.dll | Select-Object -First 1
           Copy-Item $dll.FullName Logo3D.dll
 
