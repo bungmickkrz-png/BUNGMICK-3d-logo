@@ -5,14 +5,7 @@
 #include <cmath>
 using namespace ffglex;
 
-enum { P_DEPTH, P_ROTY, P_SPIN, P_ROTX, P_SIZE, P_SHINE, P_COUNT };
-
-static CFFGLPluginInfo PluginInfo(
-	PluginFactory< class Logo3D >,
-	"LG3D", "Logo 3D Extrude",
-	2, 1, 1, 0, FF_EFFECT,
-	"Extrude a transparent logo into a rotating 3D object",
-	"Logo 3D" );
+enum { P_DEPTH, P_ROTY, P_SPIN, P_ROTX, P_SIZE, P_SHINE, P_HUE, P_COLOR, P_SWEEPSPEED, P_SWEEP, P_COUNT };
 
 static const char vsCode[] = R"(#version 410 core
 layout(location = 0) in vec4 vPosition;
@@ -24,7 +17,7 @@ void main() { gl_Position = vPosition; uv = vUV; }
 static const char fsCode[] = R"(#version 410 core
 uniform sampler2D tex;
 uniform vec2 MaxUV;
-uniform float Aspect, Depth, AngY, AngX, Size, Shine;
+uniform float Aspect, Depth, AngY, AngX, Size, Shine, Hue, ColorMix, SweepPos, Sweep;
 in vec2 uv;
 out vec4 fragColor;
 
@@ -73,6 +66,15 @@ void main() {
 		float chrome = smoothstep(0.2, 0.9, sin(ref.x * 6.0 + ref.y * 4.0 + p.y * 2.0) * 0.5 + 0.5);
 		vec3 col = base * (side ? diff * 0.7 : 0.6 + 0.4 * diff);
 		col += Shine * chrome * (side ? 0.8 : 0.45);
+		// colour change
+		vec3 tint = clamp(abs(fract(Hue + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+		float lum = dot(col, vec3(0.299, 0.587, 0.114));
+		col = mix(col, tint * (0.25 + lum), ColorMix);
+
+		// white light sweeping diagonally, left to right
+		float d = uv.x + (uv.y - 0.5) * 0.35 - (SweepPos * 2.0 - 0.5);
+		col += Sweep * exp(-d * d / 0.004);
+
 		fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 		return;
 	}
@@ -86,7 +88,8 @@ public:
 	{
 		SetMinInputs( 1 );
 		SetMaxInputs( 1 );
-		const char* names[ P_COUNT ] = { "Depth", "Rotate Y", "Spin Speed", "Rotate X", "Size", "Shine" };
+		const char* names[ P_COUNT ] = { "Depth", "Rotate Y", "Spin Speed", "Rotate X", "Size", "Shine",
+			"Color Hue", "Color Amount", "Sweep Speed", "Sweep Light" };
 		for( unsigned int i = 0; i < P_COUNT; ++i )
 			SetParamInfo( i, names[ i ], FF_TYPE_STANDARD, v[ i ] );
 	}
@@ -113,6 +116,9 @@ public:
 		last = now;
 		spin = std::fmod( spin + delta * ( v[ P_SPIN ] - 0.5f ) * 6.2832f, 6.2832f );
 
+		// speed: 0 = stopped, 1 = 2 sweeps per second
+		sweep = std::fmod( sweep + delta * v[ P_SWEEPSPEED ] * 2.0f, 1.0f );
+
 		ScopedShaderBinding shaderBinding( shader.GetGLID() );
 		ScopedSamplerActivation sampler( 0 );
 		Scoped2DTextureBinding texture( in.Handle );
@@ -126,6 +132,10 @@ public:
 		shader.Set( "AngX", ( v[ P_ROTX ] - 0.5f ) * 3.1416f );
 		shader.Set( "Size", 0.2f + v[ P_SIZE ] * 1.2f );
 		shader.Set( "Shine", v[ P_SHINE ] );
+		shader.Set( "Hue", v[ P_HUE ] );
+		shader.Set( "ColorMix", v[ P_COLOR ] );
+		shader.Set( "SweepPos", sweep );
+		shader.Set( "Sweep", v[ P_SWEEP ] );
 		quad.Draw();
 		return FF_SUCCESS;
 	}
@@ -151,10 +161,18 @@ public:
 	}
 
 private:
-	// Depth, RotY, Spin, RotX, Size, Shine
-	float v[ P_COUNT ] = { 0.3f, 0.58f, 0.5f, 0.5f, 0.5f, 0.5f };
+	// Depth, RotY, Spin, RotX, Size, Shine, Hue, Color, SweepSpeed, Sweep
+	float v[ P_COUNT ] = { 0.3f, 0.58f, 0.5f, 0.5f, 0.5f, 0.5f, 0.6f, 0.0f, 0.25f, 0.8f };
 	float spin = 0.0f;
+	float sweep = 0.0f;
 	std::chrono::steady_clock::time_point last;
 	FFGLShader shader;
 	FFGLScreenQuad quad;
 };
+
+static CFFGLPluginInfo PluginInfo(
+	PluginFactory< Logo3D >,
+	"LG3D", "Logo 3D Extrude",
+	2, 1, 1, 0, FF_EFFECT,
+	"Extrude a transparent logo into a rotating 3D object",
+	"Logo 3D" );
